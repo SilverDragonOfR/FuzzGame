@@ -1,0 +1,4 @@
+/.venv/
+/dataset/
+/weights/
+**/__pycache__/
