@@ -31,11 +31,11 @@ def train_weights(fuzzy_tensor, purchase_matrix, generations=100):
     optimizer = GeneticOptimizer(fuzzy_tensor, purchase_matrix, generations=generations)
     best_weight_matrix = optimizer.evolve()
     print("Genetic Optimization completed.")
-    return best_weight_matrix, optimizer.fitness_history
+    return best_weight_matrix, optimizer.fitness_history, optimizer.training_log
 
 
 def save_model(output_dir, weight_matrix, play_matrix, purchase_matrix, 
-               fuzzy_tensor, max_val, num_classes, fitness_history):
+               fuzzy_tensor, max_val, num_classes, fitness_history, training_log=None):
     """Save trained model weights and metadata."""
     os.makedirs(output_dir, exist_ok=True)
     
@@ -51,6 +51,12 @@ def save_model(output_dir, weight_matrix, play_matrix, purchase_matrix,
     
     # Save fitness history
     np.save(os.path.join(output_dir, 'fitness_history.npy'), np.array(fitness_history))
+    
+    # Save detailed training log
+    if training_log:
+        pd.DataFrame(training_log).to_csv(
+            os.path.join(output_dir, 'training_log.csv'), index=False
+        )
     
     # Save metadata
     metadata = {
@@ -70,6 +76,7 @@ def save_model(output_dir, weight_matrix, play_matrix, purchase_matrix,
     print(f"  - fuzzy_tensor.npy: {fuzzy_tensor.shape}")
     print(f"  - play_matrix.csv: {play_matrix.shape}")
     print(f"  - purchase_matrix.csv: {purchase_matrix.shape}")
+    print(f"  - training_log.csv: {len(training_log or [])} generations")
     print(f"  - metadata.json")
 
 
@@ -101,7 +108,7 @@ def main():
     
     # 3. Training
     print(f"\n[3/4] Training for {args.generations} generations...")
-    best_weight_matrix, fitness_history = train_weights(
+    best_weight_matrix, fitness_history, training_log = train_weights(
         fuzzy_tensor, purchase_matrix, generations=args.generations
     )
     
@@ -115,7 +122,8 @@ def main():
         fuzzy_tensor,
         max_val, 
         args.num_classes,
-        fitness_history
+        fitness_history,
+        training_log
     )
     
     print("\n" + "=" * 60)

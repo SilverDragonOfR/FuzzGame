@@ -2,3 +2,5 @@ numpy
 pandas
 kagglehub
 streamlit
+matplotlib
+seaborn

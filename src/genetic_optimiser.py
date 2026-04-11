@@ -26,6 +26,7 @@ class GeneticOptimizer:
         
         # For tracking evolution history (useful for visualization)
         self.fitness_history = []
+        self.training_log = []
 
     def calculate_fitness(self, chromosome, alpha=0.85, beta=0.15):
         """Calculate fitness score for a chromosome."""
@@ -47,6 +48,24 @@ class GeneticOptimizer:
 
         return (alpha * accuracy) + (beta * novelty)
 
+    def calculate_fitness_components(self, chromosome, alpha=0.85, beta=0.15):
+        """Return individual fitness components for detailed logging."""
+        weights = chromosome.reshape(self.num_games, self.num_classes)
+        predicted_score = np.einsum('cug,gc->ug', self.fuzzy_tensor, weights)
+
+        row_max = predicted_score.max(axis=1, keepdims=True)
+        safe_pred = np.divide(predicted_score, row_max, out=np.zeros_like(predicted_score), where=row_max!=0)
+
+        diff = (safe_pred[self.interest_mask] - self.target_purchase[self.interest_mask])
+        mse = np.mean((diff ** 2) * self.error_weights[self.interest_mask])
+        accuracy = 1 / (1 + mse)
+
+        game_pop = np.sum(self.target_purchase, axis=0)
+        novelty = np.mean(1 / (1 + game_pop))
+
+        combined = (alpha * accuracy) + (beta * novelty)
+        return combined, accuracy, novelty, mse
+
     def evolve(self, callback=None):
         """
         Run genetic evolution.
@@ -61,6 +80,7 @@ class GeneticOptimizer:
         self.best_ever_chrom = population[np.argmax(initial_scores)].copy()
         self.max_fitness_ever = np.max(initial_scores)
         self.fitness_history = [self.max_fitness_ever]
+        self.training_log = []
 
         for gen in range(self.generations):
             fitness_scores = np.array([self.calculate_fitness(chrom) for chrom in population])
@@ -77,8 +97,28 @@ class GeneticOptimizer:
             current_mutation = self.base_mutation_rate * (1.5 + cycle) 
             
             # Stagnation Jump
+            stagnation_triggered = False
             if gen > 5 and (current_best - np.max(fitness_scores[-5:] if gen > 5 else [0]) < 1e-5):
                 current_mutation += 0.4
+                stagnation_triggered = True
+
+            # Detailed per-generation logging
+            _, best_acc, best_nov, best_mse = self.calculate_fitness_components(
+                self.best_ever_chrom
+            )
+            self.training_log.append({
+                'generation': gen,
+                'global_best_fitness': self.max_fitness_ever,
+                'gen_best_fitness': current_best,
+                'gen_mean_fitness': float(np.mean(fitness_scores)),
+                'gen_min_fitness': float(np.min(fitness_scores)),
+                'gen_std_fitness': float(np.std(fitness_scores)),
+                'mutation_rate': current_mutation,
+                'best_accuracy': best_acc,
+                'best_novelty': best_nov,
+                'best_mse': best_mse,
+                'stagnation_triggered': stagnation_triggered,
+            })
 
             # Selection: Tournament
             next_generation = []
